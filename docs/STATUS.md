@@ -1,6 +1,6 @@
 # Current version — 0.7
 
-## Unreleased — Multi-screenshot edits, arrow heads and markup defaults
+## 0.8 — Multi-screenshot edits, arrow heads and markup defaults
 - Crop and Cut strip candidates offer "Apply … to multiple…", and any selected annotation (blur, redact, highlight, shapes, text) offers "Apply … to other screenshots…". A checklist of image steps (Select all, Same size only, Select none) applies the edit to every chosen screenshot as one undoable change. Positions are kept in source pixels (crop trims the same pixel insets from each edge) so fixed browser/taskbar chrome lines up on differently sized screenshots; regions that fall outside a smaller image are skipped and counted in the status. No schema change.
 - Arrow heads now scale with outline width in the editor and in exports. The editor previously drew a fixed 10 px SVG marker that thick shafts covered; both renderers now share the same head geometry and stop the shaft inside the head.
 - Fixed canvas jitter: in Fit width (and at fractional window sizes), a scrollbar appearing shrank the viewport, the smaller fit removed the scrollbar, and the canvas resized every frame. The image stage now reserves a stable scrollbar gutter and measures its fractional box rounded down. Browser tests now run with real scrollbars (Playwright hides them by default) and include a regression test that reproduced the oscillation before the fix.

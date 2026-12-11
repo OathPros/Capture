@@ -1,6 +1,6 @@
 # YU Capture download page
 
-`capture/index.html` is the standalone, responsive Capture download page. Without JavaScript it links directly to the v0.7 Windows installer. When JavaScript is available, it retrieves public GitHub releases (including previews), selects the most recently published release with a Windows x64 package and prefers its Setup EXE over its portable ZIP, and displays earlier downloadable releases. Publishing a new GitHub release updates the page automatically; no HTML edit is required. It shows up to 500 releases and links to the complete GitHub archive.
+`capture/index.html` is the standalone, responsive Capture download page. Without JavaScript it links directly to the v0.8 Windows installer. When JavaScript is available, it retrieves public GitHub releases (including previews), selects the most recently published release with a Windows x64 package and prefers its Setup EXE over its portable ZIP, and displays earlier downloadable releases. Publishing a new GitHub release updates the page automatically; no HTML edit is required. It shows up to 500 releases and links to the complete GitHub archive.
 
 The repository-root `index.html` is the DXLUKE landing page. It displays the latest Capture version from `capture/releases.json`, which the Pages workflow refreshes on release publication and every 15 minutes.
 
