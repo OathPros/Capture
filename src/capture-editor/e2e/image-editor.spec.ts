@@ -7,13 +7,14 @@ async function host(page:Page,missing=false,stepCount=1){
   const listeners:((event:any)=>void)[]=[];
   let guide:any={schemaVersion:'1.1.0',id:'00000000-0000-0000-0000-000000000001',title:'Synthetic screenshot workflow',summary:'',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),pendingAssetDeletes:[],assets:[{id:'image',relativePath:'assets/image.png',mimeType:'image/png',width:1600,height:800,sha256:'0'.repeat(64)}],steps:[{id:'step',order:1,title:'Annotate the screenshot',instruction:'Use synthetic content.',notes:'',assetId:'image',annotations:[],needsReview:true,crop:null}]};
   if(stepCount>1){guide.assets.push({id:'portrait',relativePath:'assets/portrait.png',mimeType:'image/png',width:800,height:1600,sha256:'0'.repeat(64)});const base=guide.steps[0];guide.steps=Array.from({length:stepCount},(_,i)=>({...base,id:'step-'+i,order:i+1,title:'Action '+(i+1),assetId:i%2?'portrait':'image',annotations:[]}));}
-  let preferences:any={hotkey:'R',screenshotHotkey:'S',exclusions:['keepass']};
+  let preferences:any={hotkey:'R',screenshotHotkey:'S',exclusions:['keepass'],markup:(window as any).__initialMarkup||{}};
   (window as any).__hostEvent=(data:any)=>listeners.forEach(fn=>fn({data}));
   (window as any).__guide=guide;(window as any).__imageMissing=missing;(window as any).__commands=[];(window as any).__copies=[];
   (window as any).chrome={webview:{addEventListener:(_:string,fn:any)=>listeners.push(fn),postMessage:(m:any)=>{
    (window as any).__commands.push(m.type);let result:any={},error='';if(m.type==='editor.ready')result={guide};
    if(m.type==='settings.get')result=preferences;
    if(m.type==='settings.update'){preferences=m.payload;(window as any).__preferences=preferences;}
+   if(m.type==='settings.markup'){preferences={...preferences,markup:m.payload.markup};(window as any).__preferences=preferences;result={saved:true};}
    if(m.type==='app.flushComplete')(window as any).__selection=m.payload;
    if(m.type==='screenshot.capture'){
     if((window as any).__failScreenshot)error='Screenshot could not be saved.';
@@ -326,4 +327,30 @@ test.describe('with real scrollbars',()=>{
    }
   }
  });
+});
+test('account markup defaults start each tool with its own saved style',async({page})=>{
+ await page.addInitScript(()=>{(window as any).__initialMarkup={arrow:{stroke:'#00aa55',strokeWidth:9,shadow:true}};});
+ await host(page);await expect(page.getByRole('img',{name:'Screenshot annotation canvas'})).toBeVisible();
+ await draw(page,'Arrow');await expect(page.getByLabel('Outline width',{exact:true})).toHaveValue('9');
+ await draw(page,'Rectangle',{x:.5,y:.5},{x:.7,y:.7});await expect(page.getByLabel('Outline width',{exact:true})).toHaveValue('3');
+ await page.getByLabel('Outline width',{exact:true}).fill('14');await page.getByRole('button',{name:'Save as rectangle default'}).click();
+ await expect.poll(()=>page.evaluate(()=>(window as any).__preferences?.markup)).toEqual({arrow:{stroke:'#00aa55',strokeWidth:9,shadow:true},rectangle:{stroke:'#e31837',fill:'transparent',strokeWidth:14,shadow:false,textColor:'#202833',fontSize:28,blurRadius:12}});
+ await draw(page,'Rectangle',{x:.1,y:.6},{x:.3,y:.8});
+ const [arrow,first,second]=(await saved(page)).steps[0].annotations;
+ expect(arrow).toMatchObject({kind:'arrow',stroke:'#00aa55',strokeWidth:9,shadow:true});expect(first).toMatchObject({kind:'rectangle',strokeWidth:14});expect(second).toMatchObject({kind:'rectangle',strokeWidth:14});
+});
+test('markup defaults can be edited, saved and restored from Settings',async({page})=>{
+ await host(page);await page.getByRole('button',{name:'Settings'}).click();
+ const highlight=page.locator('.markup-default[data-kind=highlight]');
+ await highlight.getByLabel('Highlight outline colour').fill('#ffcc00');await highlight.getByLabel('Highlight outline width').fill('6');await highlight.getByLabel('Highlight no fill').uncheck();
+ await page.getByLabel('Redact fill colour').fill('#000000');
+ await page.getByRole('button',{name:'Save settings'}).click();
+ await expect.poll(()=>page.evaluate(()=>(window as any).__preferences?.markup)).toEqual({highlight:{stroke:'#ffcc00',strokeWidth:6,fill:'#ffffff'},redact:{fill:'#000000'}});
+ await page.getByRole('button',{name:'Projects'}).click();await page.getByRole('button',{name:/Synthetic screenshot workflow/}).click();
+ await draw(page,'Highlight');await draw(page,'Redact',{x:.5,y:.5},{x:.7,y:.7});
+ const [h,r]=(await saved(page)).steps[0].annotations;
+ expect(h).toMatchObject({kind:'highlight',stroke:'#ffcc00',strokeWidth:6,fill:'#ffffff'});expect(r).toMatchObject({kind:'redact',fill:'#000000'});
+ await page.getByRole('button',{name:'Settings'}).click();await page.getByRole('button',{name:'Restore all markup defaults'}).click();
+ await expect(page.getByLabel('Highlight outline width')).toHaveValue('3');await page.getByRole('button',{name:'Save settings'}).click();
+ await expect.poll(()=>page.evaluate(()=>(window as any).__preferences?.markup)).toEqual({});
 });

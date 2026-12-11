@@ -23,6 +23,6 @@ export function arrowGeometry(start:Point,end:Point,weight:number) {
 }
 export function newAnnotation(kind:AnnotationKind,start:Point,end:Point,style:Partial<Annotation>):Annotation {
  return {...style,...regionBetween(start,end),id:crypto.randomUUID(),kind,flipX:end.x<start.x,flipY:end.y<start.y,
-  fill:kind==='redact'?'#202833':kind==='callout'&&(!style.fill||style.fill==='transparent')?'#ffffff':style.fill||'transparent',
+  fill:kind==='redact'?(style.fill&&style.fill!=='transparent'?style.fill:'#202833'):kind==='callout'&&(!style.fill||style.fill==='transparent')?'#ffffff':style.fill||'transparent',
   text:kind==='callout'?'Add a callout':kind==='text'?'Your text':''};
 }

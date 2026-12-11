@@ -22,6 +22,7 @@ PDF and hosted integrations are not implemented; do not mark those specification
 5. Windows CI separately runs synthetic GDI pixel tests and a packaged-WebView2 PNG decoding smoke test. Those do not prove real desktop capture timing or privacy behavior.
 6. In a guide with several browser screenshots (include one of a different size), crop off the browser chrome and use Apply crop to multiple… with Select all; repeat with a horizontal Cut strip and with a selected Redact/Blur/Highlight via Apply … to other screenshots…. Confirm each chosen screenshot changes, unchecked ones do not, one Undo reverts the whole batch, and exports match.
 7. Draw arrows at outline widths 3, 12 and 30. Confirm the head grows with the shaft in the editor and in DOCX/MD/HTML/clipboard pictures, including reversed and short arrows.
+8. In Settings › Markup defaults, set Arrow to green width 10 and Redact to black, save, restart Capture and confirm new arrows/redactions use them while existing annotations are unchanged. In the editor, change a rectangle to width 14, choose "Save as rectangle default", and confirm Settings shows 14. "Restore all markup defaults" then Save returns every tool to the built-in style.
 
 ## Version 4 quality-of-life checks
 1. Make a new recording with named buttons, tabs and labeled fields. Confirm title prose is sentence case, only field/control labels are bold, instruction details do not repeat the title, and typed values never appear. Test a custom/unnamed control and verify the honest review fallback.

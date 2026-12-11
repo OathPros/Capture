@@ -26,6 +26,7 @@ public partial class MainWindow : Window
     private readonly List<string> startupIssues = [];
     private bool darkTheme = true;
     private string[] exclusions = ["1password", "keepass", "bitwarden", "lastpass", "credential", "lockapp", "logonui"];
+    private Dictionary<string, MarkupStyle> markup = [];
     private readonly string settingsFile = ScreenshotSmoke.Enabled ? Path.Combine(ScreenshotSmoke.Root,"settings.json") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Capture","settings.json");
     public MainWindow()
     {
@@ -46,7 +47,12 @@ public partial class MainWindow : Window
                     if (settings.RootElement.TryGetProperty("screenshotHotkey", out var screenshotKey)) screenshotHotkey = screenshotKey.GetUInt32();
                     else screenshotHotkey = hotkey == 0x53 ? 0x50u : 0x53u;
                     if (hotkey < 'A' || hotkey > 'Z' || screenshotHotkey < 'A' || screenshotHotkey > 'Z' || hotkey == screenshotHotkey) { hotkey = 0x52; screenshotHotkey = 0x53; }
-                    if (exclusions.Length > 100 || exclusions.Any(x => string.IsNullOrWhiteSpace(x) || x.Length > 100)) throw new InvalidDataException(); }
+                    if (exclusions.Length > 100 || exclusions.Any(x => string.IsNullOrWhiteSpace(x) || x.Length > 100)) throw new InvalidDataException();
+                    if (settings.RootElement.TryGetProperty("markup", out var savedMarkup))
+                    {
+                        try { markup = MarkupDefaults.Parse(savedMarkup); }
+                        catch (InvalidDataException) { markup = []; startupIssues.Add("Markup defaults could not be read. Open Settings to set them again."); }
+                    } }
                 catch { hotkey = 0x52; screenshotHotkey = 0x53; exclusions = ["1password", "keepass", "bitwarden", "lastpass", "credential", "lockapp", "logonui"]; startupIssues.Add("Preferences could not be read. Open Settings to choose your shortcuts."); }
             }
             using (var iconStream = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/Assets/CAPTURE.ico")).Stream)
@@ -112,8 +118,9 @@ public partial class MainWindow : Window
                     recording = session.State.ToString(),
                     issues = startupIssues
                 },
-                "settings.get" => new { hotkey = ((char)hotkey).ToString(), screenshotHotkey = ((char)screenshotHotkey).ToString(), hotkeyRegistered, screenshotHotkeyRegistered, exclusions },
+                "settings.get" => new { hotkey = ((char)hotkey).ToString(), screenshotHotkey = ((char)screenshotHotkey).ToString(), hotkeyRegistered, screenshotHotkeyRegistered, exclusions, markup },
                 "settings.update" => await UpdateSettingsAsync(p),
+                "settings.markup" => await UpdateMarkupAsync(p),
                 "app.theme" => SetTheme(p.GetProperty("theme").GetString()),
                 "project.list" => await store.ListAsync(),
                 "project.open" => await OpenAsync(p.GetProperty("id").GetGuid()),
@@ -150,16 +157,15 @@ public partial class MainWindow : Window
         if (key == screenshotKey) throw new InvalidDataException("Recording and screenshot shortcuts must be different.");
         var list = p.GetProperty("exclusions").Deserialize<string[]>() ?? [];
         if (list.Length > 100 || list.Any(x => string.IsNullOrWhiteSpace(x) || x.Length > 100)) throw new InvalidDataException("Invalid exclusion list.");
+        var markupDefaults = p.TryGetProperty("markup", out var markupElement) ? MarkupDefaults.Parse(markupElement) : markup;
         var hwnd = new WindowInteropHelper(this).Handle;
         Native.UnregisterHotKey(hwnd, 1); Native.UnregisterHotKey(hwnd, 3);
-        var temporary = settingsFile + ".tmp";
         try
         {
             if (!Native.RegisterHotKey(hwnd, 1, 0x4006, key[0])) throw new InvalidOperationException("Recording shortcut is in use. Choose another letter.");
             if (!Native.RegisterHotKey(hwnd, 3, 0x4006, screenshotKey[0])) throw new InvalidOperationException("Screenshot shortcut is in use. Choose another letter.");
-            await File.WriteAllTextAsync(temporary, JsonSerializer.Serialize(new { hotkey = (uint)key[0], screenshotHotkey = (uint)screenshotKey[0], exclusions = list }));
-            File.Move(temporary, settingsFile, true);
-            hotkey = key[0]; screenshotHotkey = screenshotKey[0]; exclusions = list;
+            await WriteSettingsAsync(key[0], screenshotKey[0], list, markupDefaults);
+            hotkey = key[0]; screenshotHotkey = screenshotKey[0]; exclusions = list; markup = markupDefaults;
             hotkeyRegistered = screenshotHotkeyRegistered = true;
         }
         catch
@@ -169,8 +175,25 @@ public partial class MainWindow : Window
             screenshotHotkeyRegistered = Native.RegisterHotKey(hwnd, 3, 0x4006, screenshotHotkey);
             throw;
         }
-        finally { if (File.Exists(temporary)) File.Delete(temporary); }
         return new { saved = true };
+    }
+    private async Task<object> UpdateMarkupAsync(JsonElement p)
+    {
+        var value = MarkupDefaults.Parse(p.GetProperty("markup"));
+        await WriteSettingsAsync(hotkey, screenshotHotkey, exclusions, value);
+        markup = value;
+        return new { saved = true, markup };
+    }
+    private async Task WriteSettingsAsync(uint recordKey, uint screenshotKey, string[] excluded, Dictionary<string, MarkupStyle> markupDefaults)
+    {
+        var temporary = settingsFile + ".tmp";
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(settingsFile)!);
+            await File.WriteAllTextAsync(temporary, JsonSerializer.Serialize(new { hotkey = recordKey, screenshotHotkey = screenshotKey, exclusions = excluded, markup = markupDefaults }, GuideJson.Options));
+            File.Move(temporary, settingsFile, true);
+        }
+        finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
 
     private void RequireIdle(bool captureSave = false) { if (capturing && !captureSave) throw new InvalidOperationException("Wait for the screenshot to finish."); if (exporting) throw new InvalidOperationException("Wait for the current export to finish."); if (session.State != SessionState.Idle) throw new InvalidOperationException("Finish the recording first."); }

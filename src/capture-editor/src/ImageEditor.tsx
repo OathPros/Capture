@@ -3,6 +3,7 @@ import {Annotation,AnnotationKind,Asset,Region,Step,ImageCut} from './model';
 import {request} from './bridge';
 import {Point,arrowGeometry,clamp,moveAnnotation,newAnnotation,regionBetween,resizeAnnotation} from './imageGeometry';
 import {BatchEdit} from './batchEdit';
+import {MarkupDefaults,MarkupStyle,builtInStyle,markupTools,pickStyle,styleFor} from './markupDefaults';
 import {imageLayout,projectRegion,toOriginal} from './imageLayout';
 import {ViewZoom,viewScale} from './viewZoom';
 
@@ -12,9 +13,9 @@ const tools:{id:Tool;name:string;icon:string}[]=[
  {id:'redact',name:'Redact',icon:'■'},{id:'text',name:'Text',icon:'T'},{id:'line',name:'Line',icon:'╱'},
  {id:'arrow',name:'Arrow',icon:'↗'},{id:'callout',name:'Callout',icon:'▱'},{id:'rectangle',name:'Rectangle',icon:'□'},
  {id:'ellipse',name:'Ellipse',icon:'○'},{id:'highlight',name:'Highlight',icon:'▣'}];
-const defaults:Partial<Annotation>={stroke:'#e31837',fill:'transparent',textColor:'#202833',strokeWidth:3,fontSize:28,shadow:false,blurRadius:12};
+const annotationKinds=new Set<Tool>(markupTools.map(t=>t.kind));
 export interface BatchTarget {id:string;label:string;width:number;height:number}
-interface Props {zoom:ViewZoom;onZoom(zoom:ViewZoom):void;projectId:string;asset:Asset;step:Step;onChange(change:Partial<Step>):void;onApplyPixels():void;onUndo():void;onRedo():void;canUndo:boolean;canRedo:boolean;targets:BatchTarget[];onApplyToSteps(edit:BatchEdit,stepIds:string[]):void}
+interface Props {zoom:ViewZoom;onZoom(zoom:ViewZoom):void;projectId:string;asset:Asset;step:Step;onChange(change:Partial<Step>):void;onApplyPixels():void;onUndo():void;onRedo():void;canUndo:boolean;canRedo:boolean;targets:BatchTarget[];onApplyToSteps(edit:BatchEdit,stepIds:string[]):void;markupDefaults?:MarkupDefaults;onSaveDefault?(kind:AnnotationKind,style:MarkupStyle):void}
 interface Drag {type:'draw'|'move'|'resize';start:Point;base?:Annotation;handle?:string;value?:Annotation|Region;kind:Tool}
 
 function textLines(text:string,width:number,fontSize:number) {
@@ -47,7 +48,7 @@ function Shape({a,width,height,source,id,onPointerDown}:{a:Annotation;width:numb
  </g>;
 }
 
-export function ImageEditor({zoom,onZoom,projectId,asset,step,onChange,onApplyPixels,onUndo,onRedo,canUndo,canRedo,targets,onApplyToSteps}:Props) {
+export function ImageEditor({zoom,onZoom,projectId,asset,step,onChange,onApplyPixels,onUndo,onRedo,canUndo,canRedo,targets,onApplyToSteps,markupDefaults,onSaveDefault}:Props) {
  const [batch,setBatch]=useState<{edit:BatchEdit;includeCurrent:boolean}|null>(null),[batchIds,setBatchIds]=useState<string[]>([]);
  function openBatch(edit:BatchEdit,includeCurrent:boolean){setBatch({edit,includeCurrent});setBatchIds(targets.map(t=>t.id));}
  function runBatch(){
@@ -56,7 +57,7 @@ export function ImageEditor({zoom,onZoom,projectId,asset,step,onChange,onApplyPi
   setBatch(null);setCropCandidate(null);setCutCandidate(null);if(batch.includeCurrent){setSelected(null);setTool('select');}
  }
  const [cutAxis,setCutAxis]=useState<'horizontal'|'vertical'>('horizontal'),[cutCandidate,setCutCandidate]=useState<Region|null>(null);
- const [tool,setTool]=useState<Tool>('select'),[selected,setSelected]=useState<string|null>(null),[style,setStyle]=useState(defaults);
+ const [tool,setTool]=useState<Tool>('select'),[selected,setSelected]=useState<string|null>(null),[sessionStyles,setSessionStyles]=useState<MarkupDefaults>({});
  const [source,setSource]=useState<string|null>(null),[error,setError]=useState(''),[retry,setRetry]=useState(0);
  const [preview,setPreview]=useState<Annotation|Region|null>(null),[cropCandidate,setCropCandidate]=useState<Region|null>(null),[viewportSize,setViewportSize]=useState({width:1,height:1});
  const svg=useRef<SVGSVGElement>(null),viewport=useRef<HTMLDivElement>(null),drag=useRef<Drag|null>(null),clipboard=useRef<Annotation|null>(null);
@@ -68,7 +69,9 @@ export function ImageEditor({zoom,onZoom,projectId,asset,step,onChange,onApplyPi
  function zoomBy(delta:number){onZoom(Math.max(.1,Math.min(4,Math.round((scale+delta)*100)/100)));}
 
  const chosen=step.annotations.find(a=>a.id===selected);
- const properties={...defaults,...style,...chosen};
+ const activeKind:AnnotationKind|null=annotationKinds.has(tool)?tool as AnnotationKind:chosen?.kind??null;
+ const style=activeKind?{...styleFor(activeKind,markupDefaults),...sessionStyles[activeKind]}:builtInStyle;
+ const properties={...style,...chosen};
  const pendingPixels=step.annotations.filter(a=>a.kind==='blur'||a.kind==='redact').length;
  useEffect(()=>{
   let active=true;setSource(null);setError('');
@@ -124,7 +127,7 @@ export function ImageEditor({zoom,onZoom,projectId,asset,step,onChange,onApplyPi
    onChange({annotations:[...step.annotations,value as Annotation]});setSelected((value as Annotation).id);setTool('select');
   }else if(JSON.stringify(active.base)!==JSON.stringify(value))onChange({annotations:step.annotations.map(a=>a.id===(value as Annotation).id?value as Annotation:a)});
  }
- function patch(change:Partial<Annotation>) {setStyle(s=>({...s,...change}));if(chosen)onChange({annotations:step.annotations.map(a=>a.id===selected?{...a,...change}:a)});}
+ function patch(change:Partial<Annotation>) {const styleChange=pickStyle(change);if(activeKind&&Object.keys(styleChange).length)setSessionStyles(s=>({...s,[activeKind]:{...s[activeKind],...styleChange}}));if(chosen)onChange({annotations:step.annotations.map(a=>a.id===selected?{...a,...change}:a)});}
  function remove(){if(chosen){onChange({annotations:step.annotations.filter(a=>a.id!==selected)});setSelected(null);}}
  function copy(cut=false){if(!chosen)return;clipboard.current=structuredClone(chosen);if(cut)remove();}
  function paste(){if(!clipboard.current)return;const a=moveAnnotation({...clipboard.current,id:crypto.randomUUID()},.02,.02);onChange({annotations:[...step.annotations,a]});setSelected(a.id);setTool('select');}
@@ -158,6 +161,7 @@ export function ImageEditor({zoom,onZoom,projectId,asset,step,onChange,onApplyPi
    <label>Font size<input aria-label="Font size" type="number" min="8" max="256" value={properties.fontSize} onChange={e=>patch({fontSize:clamp(Number(e.target.value)||8,8,256)})}/></label>
    <label className="inline-check"><input aria-label="Shadow" type="checkbox" checked={properties.shadow} onChange={e=>patch({shadow:e.target.checked})}/>Shadow</label>
    {(tool==='blur'||chosen?.kind==='blur')&&<label>Blur strength<input aria-label="Blur strength" type="range" min="2" max="64" value={properties.blurRadius} onChange={e=>patch({blurRadius:Number(e.target.value)})}/></label>}
+   {activeKind&&onSaveDefault&&<button type="button" className="save-default" onClick={()=>onSaveDefault(activeKind,pickStyle(properties))}>Save as {markupTools.find(t=>t.kind===activeKind)?.name.toLowerCase()} default</button>}
   </div>}
   {(chosen?.kind==='text'||chosen?.kind==='callout')&&<label className="annotation-text">Annotation text<textarea aria-label="Annotation text" value={chosen.text||''} maxLength={4000} onChange={e=>patch({text:e.target.value})}/></label>}
   <div className="image-actions"><button disabled={!canUndo} onClick={onUndo}>Undo edit</button><button disabled={!canRedo} onClick={onRedo}>Redo edit</button><button disabled={!chosen} onClick={()=>copy()}>Copy</button><button disabled={!chosen} onClick={()=>copy(true)}>Cut selection</button><button onClick={paste}>Paste</button><button disabled={!chosen} onClick={remove}>Delete annotation</button>{step.crop&&<button onClick={()=>onChange({crop:null})}>Reset crop</button>}
