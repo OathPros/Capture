@@ -314,3 +314,16 @@ test('thick arrows scale the head with the shaft',async({page})=>{
  await page.getByLabel('Outline width',{exact:true}).fill('30');const thick=(await head.boundingBox())!;
  expect(thick.height).toBeGreaterThan(thin.height*4);expect(Number(await line.getAttribute('stroke-width'))).toBe(30);expect(thick.height).toBeGreaterThan((await line.boundingBox())!.height*1.5);
 });
+test.describe('with real scrollbars',()=>{
+ test('canvas size settles instead of oscillating when a scrollbar would toggle',async({page})=>{
+  await host(page);await expect(page.getByRole('img',{name:'Screenshot annotation canvas'})).toBeVisible();
+  for(const zoom of ['width','fit']){
+   await page.getByLabel('Screenshot zoom').selectOption(zoom);
+   for(const [w,h] of [[900,460],[900,465],[900.6,700.4]]){
+    await page.addStyleTag({content:`.editor>.image-editor>.image-stage{flex:none!important;width:${w}px!important;height:${h}px!important}`});await page.waitForTimeout(200);
+    const sizes=await page.evaluate(()=>new Promise<string[]>(done=>{const out:string[]=[];const tick=()=>{const stage=document.querySelector('.image-stage') as HTMLElement;out.push(`${stage.clientWidth}x${stage.clientHeight}/${document.querySelector('.image-surface>svg')!.getBoundingClientRect().width}`);if(out.length<20)requestAnimationFrame(tick);else done(out);};requestAnimationFrame(tick);}));
+    expect(new Set(sizes).size,`${zoom} ${w}x${h}: ${[...new Set(sizes)].join(' | ')}`).toBe(1);
+   }
+  }
+ });
+});

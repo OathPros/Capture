@@ -81,7 +81,8 @@ export function ImageEditor({zoom,onZoom,projectId,asset,step,onChange,onApplyPi
  },[projectId,asset.id,asset.sha256,retry]);
  useEffect(()=>{setSelected(null);setPreview(null);setCropCandidate(null);setCutCandidate(null);drag.current=null;setTool('select');},[step.id,asset.id]);
  useEffect(()=>{
-  const observer=new ResizeObserver(()=>{const node=viewport.current;if(node)setViewportSize(old=>old.width===node.clientWidth&&old.height===node.clientHeight?old:{width:node.clientWidth,height:node.clientHeight});});
+  // Floor the fractional box so the surface never exceeds the stage by a rounding pixel (common at 125%/150% Windows scaling).
+  const observer=new ResizeObserver(()=>{const node=viewport.current;if(!node)return;const box=node.getBoundingClientRect(),width=Math.min(node.clientWidth,Math.floor(box.width-(node.offsetWidth-node.clientWidth))),height=Math.min(node.clientHeight,Math.floor(box.height-(node.offsetHeight-node.clientHeight)));setViewportSize(old=>old.width===width&&old.height===height?old:{width,height});});
   if(viewport.current)observer.observe(viewport.current);return()=>observer.disconnect();
  },[source]);
  function point(e:React.PointerEvent):Point {

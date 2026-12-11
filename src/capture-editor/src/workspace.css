@@ -47,7 +47,7 @@ html,body,#root{height:100%;overflow:hidden}
 .image-editor-heading{padding:7px 10px;gap:10px;flex:none;font-size:11px}.image-editor-heading>span{font-size:10px}.zoom-controls{display:flex;align-items:center;gap:5px}.zoom-controls label{display:flex;align-items:center;gap:5px;font-size:10px}.zoom-controls button{padding:2px 7px;font-size:16px}.zoom-controls select{padding:4px;font-size:11px;max-width:100px}.zoom-percent{font-size:10px;color:var(--muted);width:32px;text-align:right}
 .image-tools{padding:4px;gap:1px;flex:none}.image-tools button{padding:5px;font-size:10px;gap:3px}.image-tools button>span{font-size:14px}.tool-properties{padding:6px 9px;gap:8px;flex:none}.tool-properties label{font-size:9px}.tool-properties input{height:24px;width:44px}.tool-properties input[type=range]{width:65px}
 .image-actions{padding:4px 8px;gap:3px;flex:none}.image-actions button{font-size:10px;padding:3px 6px}.tool-hint{font-size:10px;margin:1px 9px 5px;flex:none}.cut-direction{padding:5px 9px;flex:none}.annotation-text{padding:5px 9px;max-height:100px;overflow:auto;flex:none}.annotation-text textarea{min-height:36px;margin:4px 0;font-size:12px}
-.image-editor>.image-stage{flex:1;min-height:0;max-height:none;padding:0;overflow:auto;overscroll-behavior:contain;position:relative}
+.image-editor>.image-stage{flex:1;min-height:0;max-height:none;padding:0;overflow:auto;overscroll-behavior:contain;position:relative;scrollbar-gutter:stable both-edges}
 .image-surface{display:grid;place-items:center;padding:16px;box-sizing:border-box}
 .image-surface>svg{display:block;flex:none;max-width:none;touch-action:none;background:#fff;box-shadow:0 3px 16px #0003;outline-offset:2px}
 .image-surface>svg:focus-visible{outline:2px solid var(--focus)}
