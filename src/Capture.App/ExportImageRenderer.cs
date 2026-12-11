@@ -91,14 +91,15 @@ public static class ExportImageRenderer
         {
             var start = new PointF(a.FlipX?x+w:x,a.FlipY?y+h:y); var end = new PointF(a.FlipX?x:x+w,a.FlipY?y:y+h);
             using var pen = new Pen(ColorOf(a.Stroke),(float)a.StrokeWidth) { StartCap=LineCap.Round, EndCap=LineCap.Round };
-            if(a.Shadow) { using var shadow = new Pen(Color.FromArgb(75,0,0,0),(float)a.StrokeWidth+2); g.DrawLine(shadow,start.X+3,start.Y+3,end.X+3,end.Y+3); }
-            g.DrawLine(pen,start,end);
-            if(a.Kind=="arrow")
+            var (shaftEnd,head)=a.Kind=="arrow"?ArrowGeometry(start,end,a.StrokeWidth):(end,null);
+            if(a.Shadow)
             {
-                double angle=Math.Atan2(end.Y-start.Y,end.X-start.X), size=Math.Max(12,a.StrokeWidth*4);
-                using var brush=new SolidBrush(ColorOf(a.Stroke));
-                g.FillPolygon(brush,[end,new PointF(end.X-(float)(Math.Cos(angle-.45)*size),end.Y-(float)(Math.Sin(angle-.45)*size)),new PointF(end.X-(float)(Math.Cos(angle+.45)*size),end.Y-(float)(Math.Sin(angle+.45)*size))]);
+                using var shadow = new Pen(Color.FromArgb(75,0,0,0),(float)a.StrokeWidth+2) { StartCap=LineCap.Round, EndCap=LineCap.Round };
+                g.DrawLine(shadow,start.X+3,start.Y+3,shaftEnd.X+3,shaftEnd.Y+3);
+                if(head is not null) { using var shadowBrush=new SolidBrush(Color.FromArgb(75,0,0,0)); g.FillPolygon(shadowBrush,head.Select(p=>new PointF(p.X+3,p.Y+3)).ToArray()); }
             }
+            g.DrawLine(pen,start,shaftEnd);
+            if(head is not null) { using var brush=new SolidBrush(ColorOf(a.Stroke)); g.FillPolygon(brush,head); }
             return;
         }
         else if(a.Kind=="callout") path.AddPolygon(new PointF[]{new(x,y),new(x+w,y),new(x+w,y+h*.72f),new(x+w*.4f,y+h*.72f),new(x+w*.2f,y+h),new(x+w*.24f,y+h*.72f),new(x,y+h*.72f)});
@@ -120,6 +121,16 @@ public static class ExportImageRenderer
             if(a.Shadow) { using var shadowBrush=new SolidBrush(Color.FromArgb(90,0,0,0));var shadowBounds=bounds;shadowBounds.Offset(3,4);g.DrawString(a.Text,font,shadowBrush,shadowBounds,format); }
             g.DrawString(a.Text,font,brush,bounds,format);
         }
+    }
+
+    // Mirrors arrowGeometry in the editor: the head grows with stroke width and the shaft stops inside it.
+    public static (PointF ShaftEnd, PointF[] Head) ArrowGeometry(PointF start, PointF end, double weight)
+    {
+        double dx=end.X-start.X, dy=end.Y-start.Y, length=Math.Sqrt(dx*dx+dy*dy), ux=length>0?dx/length:1, uy=length>0?dy/length:0;
+        double head=Math.Min(Math.Max(12,weight*4),Math.Max(length,1)), half=Math.Max(head*.5,weight*.9);
+        double baseX=end.X-ux*head, baseY=end.Y-uy*head;
+        return (new((float)(end.X-ux*head*.5),(float)(end.Y-uy*head*.5)),
+            [end,new((float)(baseX-uy*half),(float)(baseY+ux*half)),new((float)(baseX+uy*half),(float)(baseY-ux*half))]);
     }
 
     private static void ApplyPixels(Bitmap bitmap, IEnumerable<Annotation> annotations)

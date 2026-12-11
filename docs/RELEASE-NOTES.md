@@ -1,3 +1,13 @@
+# YU Capture 0.8 — Multi-screenshot edits, arrow heads and markup defaults
+
+- **Apply edits to multiple screenshots:** Crop and Cut strip offer "Apply … to multiple…", and a selected blur, redaction, highlight, shape or text offers "Apply … to other screenshots…". Pick steps from a checklist (Select all, Same size only, Select none); the change is one undoable edit, positioned in source pixels so browser and taskbar chrome lines up.
+- **Arrow heads scale with thickness** in the editor and every export.
+- **Markup defaults:** Settings › Markup defaults sets each tool's starting colours, widths, font size, shadow, blur strength and redaction colour. "Save as {tool} default" in the screenshot editor saves the current style. Style changes now stay with their tool.
+- Fixed the screenshot canvas jittering when a scrollbar appeared, most visibly in Fit width.
+- No project schema change; existing guides and settings remain compatible.
+
+---
+
 # YU Capture 0.7 — Guide sections and pixel-edit parity
 
 - Added titled guide sections with collapsible sidebar groups, optional per-section step-number resets, and section headings/grouping across HTML, DOCX, Markdown, and Word clipboard exports.

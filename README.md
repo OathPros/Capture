@@ -1,4 +1,4 @@
-# YU Capture 0.7
+# YU Capture 0.8
 
 CAPTURE records mouse interactions across Windows applications and turns them into an editable local guide with screenshots and click highlights. This repository now includes application source, a bundled React editor, tests, and Windows packaging, with Word, Markdown and self-contained HTML exports.
 
@@ -12,7 +12,7 @@ CAPTURE records mouse interactions across Windows applications and turns them in
 4. To update, exit Capture from its tray icon and run the newer installer. To uninstall, use **Windows Settings → Apps → YU Capture**. Uninstall preserves saved projects under `%LOCALAPPDATA%\Capture`; back up full project folders before upgrades. Older app versions cannot open guides upgraded to newer schemas.
 5. This preview remains unsigned. Windows or organizational policies may block it. Follow your organization’s approval process.
 
-**Download:** [YU Capture download page](https://dxluke.com/capture/) · [Windows installer](https://github.com/OathPros/Capture/releases/download/v0.7/YU-Capture-0.7-Setup-x64.exe). Portable ZIPs are also available on GitHub Releases for advanced users; these require manual extraction and a separately installed WebView2 runtime if missing.
+**Download:** [YU Capture download page](https://dxluke.com/capture/) · [Windows installer](https://github.com/OathPros/Capture/releases/download/v0.8/YU-Capture-0.8-Setup-x64.exe). Portable ZIPs are also available on GitHub Releases for advanced users; these require manual extraction and a separately installed WebView2 runtime if missing.
 
 See [installer design and release checks](docs/INSTALLER.md). The optional `Capture-export-examples.zip` contains synthetic sample exports.
 
