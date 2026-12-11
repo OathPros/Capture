@@ -1,7 +1,8 @@
 import React,{useEffect,useId,useRef,useState} from 'react';
 import {Annotation,AnnotationKind,Asset,Region,Step,ImageCut} from './model';
 import {request} from './bridge';
-import {Point,clamp,moveAnnotation,newAnnotation,regionBetween,resizeAnnotation} from './imageGeometry';
+import {Point,arrowGeometry,clamp,moveAnnotation,newAnnotation,regionBetween,resizeAnnotation} from './imageGeometry';
+import {BatchEdit} from './batchEdit';
 import {imageLayout,projectRegion,toOriginal} from './imageLayout';
 import {ViewZoom,viewScale} from './viewZoom';
 
@@ -12,7 +13,8 @@ const tools:{id:Tool;name:string;icon:string}[]=[
  {id:'arrow',name:'Arrow',icon:'↗'},{id:'callout',name:'Callout',icon:'▱'},{id:'rectangle',name:'Rectangle',icon:'□'},
  {id:'ellipse',name:'Ellipse',icon:'○'},{id:'highlight',name:'Highlight',icon:'▣'}];
 const defaults:Partial<Annotation>={stroke:'#e31837',fill:'transparent',textColor:'#202833',strokeWidth:3,fontSize:28,shadow:false,blurRadius:12};
-interface Props {zoom:ViewZoom;onZoom(zoom:ViewZoom):void;projectId:string;asset:Asset;step:Step;onChange(change:Partial<Step>):void;onApplyPixels():void;onUndo():void;onRedo():void;canUndo:boolean;canRedo:boolean}
+export interface BatchTarget {id:string;label:string;width:number;height:number}
+interface Props {zoom:ViewZoom;onZoom(zoom:ViewZoom):void;projectId:string;asset:Asset;step:Step;onChange(change:Partial<Step>):void;onApplyPixels():void;onUndo():void;onRedo():void;canUndo:boolean;canRedo:boolean;targets:BatchTarget[];onApplyToSteps(edit:BatchEdit,stepIds:string[]):void}
 interface Drag {type:'draw'|'move'|'resize';start:Point;base?:Annotation;handle?:string;value?:Annotation|Region;kind:Tool}
 
 function textLines(text:string,width:number,fontSize:number) {
@@ -30,13 +32,13 @@ function Shape({a,width,height,source,id,onPointerDown}:{a:Annotation;width:numb
  const common={stroke,fill,strokeWidth:weight};
  return <g data-annotation-id={a.id} data-kind={a.kind} onPointerDown={onPointerDown} filter={filter}>
   <defs><filter id={`${id}-shadow`} x="-40%" y="-40%" width="180%" height="180%"><feDropShadow dx="3" dy="4" stdDeviation="2" floodOpacity=".28"/></filter>
-  <marker id={`${id}-arrow`} markerWidth={Math.max(12,weight*4)} markerHeight={Math.max(12,weight*4)} refX="10" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M 0 0 L 10 5 L 0 10 Z" fill={stroke}/></marker>
   <clipPath id={`${id}-clip`}><rect x={x} y={y} width={w} height={h}/></clipPath>
   <filter id={`${id}-blur`} filterUnits="userSpaceOnUse" x="0" y="0" width={width} height={height}><feGaussianBlur stdDeviation={(a.blurRadius||12)/2}/></filter></defs>
   {a.kind==='blur'?<g clipPath={`url(#${id}-clip)`}><image href={source} width={width} height={height} filter={`url(#${id}-blur)`}/></g>:
    a.kind==='redact'?<rect x={x} y={y} width={w} height={h} fill={fill==='transparent'?'#202833':fill}/>:
    a.kind==='ellipse'?<ellipse cx={x+w/2} cy={y+h/2} rx={w/2} ry={h/2} {...common}/>:
-   a.kind==='line'||a.kind==='arrow'?<line x1={start.x} y1={start.y} x2={end.x} y2={end.y} stroke={stroke} strokeWidth={weight} strokeLinecap="round" markerEnd={a.kind==='arrow'?`url(#${id}-arrow)`:undefined}/>:
+   a.kind==='arrow'?(()=>{const g=arrowGeometry(start,end,weight);return <><line x1={start.x} y1={start.y} x2={g.shaftEnd.x} y2={g.shaftEnd.y} stroke={stroke} strokeWidth={weight} strokeLinecap="round"/><polygon data-arrow-head="" points={g.head.map(p=>`${p.x},${p.y}`).join(' ')} fill={stroke} stroke={stroke} strokeWidth={1} strokeLinejoin="round"/></>;})():
+   a.kind==='line'?<line x1={start.x} y1={start.y} x2={end.x} y2={end.y} stroke={stroke} strokeWidth={weight} strokeLinecap="round"/>:
    a.kind==='callout'?<path d={`M${x},${y}h${w}v${h*.72}h${-w*.6}l${-w*.2},${h*.28}l${w*.04},${-h*.28}H${x}Z`} {...common}/>:
    <rect x={x} y={y} width={w} height={h} {...common} stroke={a.kind==='text'?'none':stroke}/>}
   {(a.kind==='text'||a.kind==='callout')&&<svg x={x+6} y={y+3} width={Math.max(1,w-12)} height={Math.max(1,h*(a.kind==='callout'?.72:1)-6)} overflow="hidden"><text aria-label={a.text||''} fill={a.textColor||'#202833'} fontSize={fontSize} fontFamily="Arial,sans-serif">{textLines(a.text||'',w,fontSize).map((line,i)=><tspan key={i} x="0" y={fontSize*(i*1.2+1)}>{line}</tspan>)}</text></svg>}
@@ -45,7 +47,14 @@ function Shape({a,width,height,source,id,onPointerDown}:{a:Annotation;width:numb
  </g>;
 }
 
-export function ImageEditor({zoom,onZoom,projectId,asset,step,onChange,onApplyPixels,onUndo,onRedo,canUndo,canRedo}:Props) {
+export function ImageEditor({zoom,onZoom,projectId,asset,step,onChange,onApplyPixels,onUndo,onRedo,canUndo,canRedo,targets,onApplyToSteps}:Props) {
+ const [batch,setBatch]=useState<{edit:BatchEdit;includeCurrent:boolean}|null>(null),[batchIds,setBatchIds]=useState<string[]>([]);
+ function openBatch(edit:BatchEdit,includeCurrent:boolean){setBatch({edit,includeCurrent});setBatchIds(targets.map(t=>t.id));}
+ function runBatch(){
+  if(!batch)return;const edit:BatchEdit=batch.edit.type==='annotation'&&chosen?.id===batch.edit.annotation.id?{type:'annotation',annotation:chosen}:batch.edit;
+  onApplyToSteps(edit,[...(batch.includeCurrent?[step.id]:[]),...batchIds]);
+  setBatch(null);setCropCandidate(null);setCutCandidate(null);if(batch.includeCurrent){setSelected(null);setTool('select');}
+ }
  const [cutAxis,setCutAxis]=useState<'horizontal'|'vertical'>('horizontal'),[cutCandidate,setCutCandidate]=useState<Region|null>(null);
  const [tool,setTool]=useState<Tool>('select'),[selected,setSelected]=useState<string|null>(null),[style,setStyle]=useState(defaults);
  const [source,setSource]=useState<string|null>(null),[error,setError]=useState(''),[retry,setRetry]=useState(0);
@@ -121,7 +130,7 @@ export function ImageEditor({zoom,onZoom,projectId,asset,step,onChange,onApplyPi
  function keyboard(e:React.KeyboardEvent) {
   if(e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement||e.target instanceof HTMLSelectElement)return;
   if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.target instanceof SVGElement){if(['+','=','-','0'].includes(e.key)){e.preventDefault();if(e.key==='0')onZoom('fit');else zoomBy(e.key==='-'?-.1:.1);}}
-  if(e.key==='Escape'){drag.current=null;setPreview(null);setCropCandidate(null);setCutCandidate(null);setSelected(null);setTool('select');}
+  if(e.key==='Escape'){drag.current=null;setPreview(null);setCropCandidate(null);setCutCandidate(null);setSelected(null);setBatch(null);setTool('select');}
   if((e.key==='Delete'||e.key==='Backspace')&&chosen){e.preventDefault();e.stopPropagation();remove();}
   if(e.ctrlKey||e.metaKey){if(e.key==='c'){e.preventDefault();copy();}if(e.key==='x'){e.preventDefault();copy(true);}if(e.key==='v'){e.preventDefault();paste();}}
  }
@@ -152,10 +161,19 @@ export function ImageEditor({zoom,onZoom,projectId,asset,step,onChange,onApplyPi
   {(chosen?.kind==='text'||chosen?.kind==='callout')&&<label className="annotation-text">Annotation text<textarea aria-label="Annotation text" value={chosen.text||''} maxLength={4000} onChange={e=>patch({text:e.target.value})}/></label>}
   <div className="image-actions"><button disabled={!canUndo} onClick={onUndo}>Undo edit</button><button disabled={!canRedo} onClick={onRedo}>Redo edit</button><button disabled={!chosen} onClick={()=>copy()}>Copy</button><button disabled={!chosen} onClick={()=>copy(true)}>Cut selection</button><button onClick={paste}>Paste</button><button disabled={!chosen} onClick={remove}>Delete annotation</button>{step.crop&&<button onClick={()=>onChange({crop:null})}>Reset crop</button>}
    {!!step.cuts?.length&&<button onClick={()=>onChange({cuts:[]})}>Reset cuts</button>}
-   {candidateCut&&<><button className="primary" disabled={!planned?.width||!planned?.height||(step.cuts?.length||0)>=32} onClick={()=>{onChange({cuts:[...(step.cuts||[]),candidateCut]});setCutCandidate(null);setSelected(null);setTool('select');}}>Apply cut</button><button onClick={()=>setCutCandidate(null)}>Cancel cut</button></>}
-   {cropCandidate&&<><button className="primary" onClick={()=>{onChange({crop:cropCandidate});setCropCandidate(null);setTool('select');}}>Apply crop</button><button onClick={()=>setCropCandidate(null)}>Cancel crop</button></>}
+   {candidateCut&&<><button className="primary" disabled={!planned?.width||!planned?.height||(step.cuts?.length||0)>=32} onClick={()=>{onChange({cuts:[...(step.cuts||[]),candidateCut]});setCutCandidate(null);setSelected(null);setTool('select');}}>Apply cut</button>{targets.length>0&&<button disabled={!planned?.width||!planned?.height} onClick={()=>openBatch({type:'cut',cut:candidateCut},true)}>Apply cut to multiple…</button>}<button onClick={()=>{setCutCandidate(null);setBatch(null);}}>Cancel cut</button></>}
+   {cropCandidate&&<><button className="primary" onClick={()=>{onChange({crop:cropCandidate});setCropCandidate(null);setTool('select');}}>Apply crop</button>{targets.length>0&&<button onClick={()=>openBatch({type:'crop',region:cropCandidate},true)}>Apply crop to multiple…</button>}<button onClick={()=>{setCropCandidate(null);setBatch(null);}}>Cancel crop</button></>}
+   {chosen&&targets.length>0&&<button onClick={()=>openBatch({type:'annotation',annotation:chosen},false)}>Apply {chosen.kind} to other screenshots…</button>}
    {pendingPixels>0&&<button className="pixel-apply" onClick={onApplyPixels}>Apply blur/redaction permanently</button>}
   </div>
+  {batch&&<section className="batch-apply" aria-label="Apply to multiple screenshots">
+   <div className="batch-apply-heading"><strong>Apply {batch.edit.type==='annotation'?batch.edit.annotation.kind:batch.edit.type==='cut'?'cut strip':'crop'} to {batch.includeCurrent?'this and other':'other'} screenshots</strong>
+    <button onClick={()=>setBatchIds(targets.map(t=>t.id))}>Select all</button>
+    <button onClick={()=>setBatchIds(targets.filter(t=>t.width===asset.width&&t.height===asset.height).map(t=>t.id))}>Same size only</button>
+    <button onClick={()=>setBatchIds([])}>Select none</button></div>
+   <div className="batch-apply-list">{targets.map(t=><label key={t.id}><input type="checkbox" aria-label={t.label} checked={batchIds.includes(t.id)} onChange={e=>setBatchIds(ids=>e.target.checked?[...ids,t.id]:ids.filter(id=>id!==t.id))}/><span>{t.label}</span><small>{t.width} × {t.height}</small></label>)}</div>
+   <div className="batch-apply-actions"><button className="primary" disabled={!batch.includeCurrent&&!batchIds.length} onClick={runBatch}>Apply to {batchIds.length+(batch.includeCurrent?1:0)} {batchIds.length+(batch.includeCurrent?1:0)===1?'screenshot':'screenshots'}</button><button onClick={()=>setBatch(null)}>Cancel</button></div>
+  </section>}
   <p className="tool-hint" title="Hold Space and drag, or middle-drag, to pan a zoomed image.">{tool==='select'?'Select an annotation to move it or resize its handles. Use Undo / Redo for reversible edits.':tool==='cut'?'Drag a full-width or full-height strip to remove, then Apply cut. The remaining image joins together. ':tool==='crop'?'Drag the region to keep, then choose Apply crop. Reset crop restores the full image.':tool==='blur'?'Drag to blur an area.':'Drag on the screenshot to add '+tool+'.'}</p>
   {error?<div className="image-error" role="alert"><strong>Screenshot unavailable</strong><p>{error}</p><button onClick={()=>setRetry(r=>r+1)}>Retry screenshot</button></div>:!source?<div className="image-loading" role="status">Loading screenshot…</div>:
   <div className="image-stage" data-tool={tool} ref={viewport}

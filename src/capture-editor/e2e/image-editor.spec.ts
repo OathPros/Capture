@@ -297,3 +297,20 @@ test('export menu remains usable above the narrow details drawer',async({page})=
  await page.locator('.export-menu summary').click();await page.getByRole('button',{name:'Copy HTML code',exact:true}).click();
  await expect(page.locator('.save-status')).toHaveText('HTML code copied');
 });
+test('crop and redaction apply to multiple screenshots in one undoable edit',async({page})=>{
+ await host(page,false,3);await expect(page.getByRole('img',{name:'Screenshot annotation canvas'})).toBeVisible();
+ await draw(page,'Crop',{x:0,y:.1},{x:1,y:1});await page.getByRole('button',{name:'Apply crop to multiple…',exact:true}).click();
+ await expect(page.getByRole('checkbox',{name:/Step 2/})).toBeChecked();await page.getByRole('button',{name:'Same size only',exact:true}).click();await expect(page.getByRole('checkbox',{name:/Step 2/})).not.toBeChecked();
+ await page.getByRole('button',{name:'Select all',exact:true}).click();await page.getByRole('button',{name:'Apply to 3 screenshots',exact:true}).click();
+ let g=await saved(page);expect(g.steps.every((s:any)=>s.crop&&s.crop.y>.05)).toBe(true);
+ await draw(page,'Redact',{x:.1,y:.3},{x:.3,y:.5});await page.getByRole('button',{name:'Apply redact to other screenshots…',exact:true}).click();
+ await page.getByRole('button',{name:'Select none',exact:true}).click();await page.getByRole('checkbox',{name:/Step 3/}).check();await page.getByRole('button',{name:'Apply to 1 screenshot',exact:true}).click();
+ g=await saved(page);expect(g.steps.map((s:any)=>s.annotations.length)).toEqual([1,0,1]);expect(g.steps[2].annotations[0].id).not.toBe(g.steps[0].annotations[0].id);
+ await page.getByRole('button',{name:'Undo',exact:true}).click();g=await saved(page);expect(g.steps.map((s:any)=>s.annotations.length)).toEqual([1,0,0]);
+});
+test('thick arrows scale the head with the shaft',async({page})=>{
+ await host(page);await expect(page.getByRole('img',{name:'Screenshot annotation canvas'})).toBeVisible();await draw(page,'Arrow',{x:.2,y:.5},{x:.8,y:.5});
+ const head=page.locator('[data-kind=arrow] [data-arrow-head]'),line=page.locator('[data-kind=arrow] line');const thin=(await head.boundingBox())!;
+ await page.getByLabel('Outline width',{exact:true}).fill('30');const thick=(await head.boundingBox())!;
+ expect(thick.height).toBeGreaterThan(thin.height*4);expect(Number(await line.getAttribute('stroke-width'))).toBe(30);expect(thick.height).toBeGreaterThan((await line.boundingBox())!.height*1.5);
+});

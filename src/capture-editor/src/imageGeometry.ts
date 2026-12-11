@@ -14,6 +14,13 @@ export function resizeAnnotation(a:Annotation,handle:string,p:Point):Annotation 
  if(handle.includes('s'))bottom=clamp(p.y,top+.001,1);
  return {...a,x:left,y:top,width:right-left,height:bottom-top};
 }
+// Head size follows stroke width so thick arrows keep a visible head; the shaft stops inside the head so its cap never covers the tip.
+export function arrowGeometry(start:Point,end:Point,weight:number) {
+ const dx=end.x-start.x,dy=end.y-start.y,length=Math.hypot(dx,dy),ux=length?dx/length:1,uy=length?dy/length:0;
+ const head=Math.min(Math.max(12,weight*4),Math.max(length,1)),half=Math.max(head*.5,weight*.9);
+ const base={x:end.x-ux*head,y:end.y-uy*head};
+ return {shaftEnd:{x:end.x-ux*head*.5,y:end.y-uy*head*.5},head:[end,{x:base.x-uy*half,y:base.y+ux*half},{x:base.x+uy*half,y:base.y-ux*half}] as Point[]};
+}
 export function newAnnotation(kind:AnnotationKind,start:Point,end:Point,style:Partial<Annotation>):Annotation {
  return {...style,...regionBetween(start,end),id:crypto.randomUUID(),kind,flipX:end.x<start.x,flipY:end.y<start.y,
   fill:kind==='redact'?'#202833':kind==='callout'&&(!style.fill||style.fill==='transparent')?'#ffffff':style.fill||'transparent',

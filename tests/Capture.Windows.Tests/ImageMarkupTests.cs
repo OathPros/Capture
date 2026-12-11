@@ -37,6 +37,14 @@ public sealed class ImageMarkupTests : IDisposable
         Assert.Equal(Color.Lime.ToArgb(),bitmap.GetPixel(64,36).ToArgb());Assert.Equal(Color.Blue.ToArgb(),bitmap.GetPixel(320,36).ToArgb());Assert.Equal(Color.Yellow.ToArgb(),bitmap.GetPixel(386,209).ToArgb());
         var ink=0;for(int y=203;y<280;y++)for(int x=0;x<192;x++)if(bitmap.GetPixel(x,y).R<180)ink++;Assert.True(ink>50,"Text must be rasterized into export pixels.");Assert.Equal(before,await File.ReadAllBytesAsync(System.IO.Path.Combine(store.DirectoryFor(guide.Id),"assets/image.png")));
     }
+    [Fact] public async Task ThickArrowHeadScalesWithStrokeWidth()
+    {
+        var guide=await Fixture();guide.Steps[0].Annotations=[new("a","arrow",.1,.5,.8,.001){Stroke="#008000",StrokeWidth=30}];
+        using var bitmap=Decode(await ExportImageRenderer.RenderAsync(guide,guide.Steps[0],store.DirectoryFor(guide.Id)));
+        Assert.Equal(Color.FromArgb(0,128,0).ToArgb(),bitmap.GetPixel(470,220).ToArgb());
+        Assert.Equal(Color.White.ToArgb(),bitmap.GetPixel(300,220).ToArgb());
+        Assert.Equal(Color.FromArgb(0,128,0).ToArgb(),bitmap.GetPixel(300,185).ToArgb());
+    }
     [Fact] public async Task BlurChangesOnlyTheSelectedRegion()
     {
         var guide=await Fixture(true);using var before=Decode(await ExportImageRenderer.ReadSourceAsync(guide,"image",store.DirectoryFor(guide.Id)));guide.Steps[0].Annotations=[new("blur","blur",.2,.2,.4,.4){BlurRadius=12}];using var after=Decode(await ExportImageRenderer.RenderAsync(guide,guide.Steps[0],store.DirectoryFor(guide.Id)));

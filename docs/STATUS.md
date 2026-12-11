@@ -1,5 +1,10 @@
 # Current version — 0.7
 
+## Unreleased — Multi-screenshot edits and arrow heads
+- Crop and Cut strip candidates offer "Apply … to multiple…", and any selected annotation (blur, redact, highlight, shapes, text) offers "Apply … to other screenshots…". A checklist of image steps (Select all, Same size only, Select none) applies the edit to every chosen screenshot as one undoable change. Positions are kept in source pixels (crop trims the same pixel insets from each edge) so fixed browser/taskbar chrome lines up on differently sized screenshots; regions that fall outside a smaller image are skipped and counted in the status. No schema change.
+- Arrow heads now scale with outline width in the editor and in exports. The editor previously drew a fixed 10 px SVG marker that thick shafts covered; both renderers now share the same head geometry and stop the shaft inside the head.
+- Validation in this session: 21 editor unit tests and 26 browser tests pass (1 skipped as before); new Windows export test for thick arrow heads passes. 74 core tests pass. One Windows clipboard test fails only in full-suite runs in this shared, non-interactive session, identically on the unchanged baseline, and passes alone. Interactive Windows checks remain manual.
+
 ## 0.7 — Guide sections and pixel-edit parity
 - Guide schema 1.3.0 adds titled sections (`sections` on the guide, `sectionId` on steps, `restartNumbering` per section). Older 1.0–1.2 guides load unchanged and back up before the first 1.3.0 save. Unknown/duplicate section references are rejected.
 - The sidebar groups steps under editable section headers with step counts, collapse/expand, restart-numbering toggles and delete (steps stay in the guide). "+ Add section" starts a section at the selected step; steps are reassigned from Step details, and a step dropped between two steps of the same section joins it. New/duplicated/image steps inherit the surrounding section.
